@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>drex-rag-ai</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 760px; padding: 0 1rem; }
+  textarea, input, button { font: inherit; }
+  textarea { width: 100%; min-height: 110px; }
+  .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+  .cite { color: #555; font-size: .9em; border-top: 1px dashed #ccc; padding-top: .5rem; margin-top: .5rem; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>drex-rag-ai</h1>
+  <p>RAG document intelligence — add documents, then ask questions with cited answers.</p>
+
+  <div class="card">
+    <h2>Add text document</h2>
+    <input id="title" placeholder="Title" style="width:100%;margin-bottom:.5rem" />
+    <textarea id="content" placeholder="Paste document text here..."></textarea>
+    <button id="addText">Add document</button>
+    <label style="margin-left:1rem">or upload file <input id="file" type="file" accept=".txt,.md" /></label>
+  </div>
+
+  <div class="card">
+    <h2>Ask</h2>
+    <input id="question" placeholder="Ask a question..." style="width:75%" />
+    <button id="askBtn">Ask</button>
+    <pre id="answer"></pre>
+    <div id="citations"></div>
+  </div>
+
+  <div class="card">
+    <h2>Documents</h2>
+    <ul id="docs"></ul>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+async function refreshDocs() {
+  const docs = await (await fetch('/documents')).json();
+  $('docs').innerHTML = docs.map(d => `<li>${d.title} (${d.chunk_count} chunks)</li>`).join('') || '<li>No documents yet</li>';
+}
+$('addText').onclick = async () => {
+  await fetch('/documents/text', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({title: $('title').value || 'Untitled', content: $('content').value})});
+  refreshDocs();
+};
+$('file').onchange = async () => {
+  const fd = new FormData(); fd.append('file', $('file').files[0]);
+  await fetch('/documents/file', {method:'POST', body: fd});
+  refreshDocs();
+};
+$('askBtn').onclick = async () => {
+  const out = await (await fetch('/ask', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({question: $('question').value})})).json();
+  $('answer').textContent = out.answer + `\n\n[mode: ${out.mode}]`;
+  $('citations').innerHTML = out.citations.map((c,i) =>
+    `<div class="cite">[${i+1}] ${c.document_title} — score ${c.score}<br>${c.snippet}</div>`).join('');
+};
+refreshDocs();
+</script>
+</body>
+</html>
